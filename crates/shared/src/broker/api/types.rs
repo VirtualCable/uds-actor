@@ -199,8 +199,6 @@ impl From<crate::system::NetworkInterface> for InterfaceInfo {
     }
 }
 
-// TODO: On a future, use the new authenticator structure from server
-// when server is updated to a version that supports it
 // Note that renamed fields are already present on 5.0 servers
 // But initally, we will use the old ones for compatibility with older servers
 // So we can use it now on 4.x. Will rename the fields to the new ones asap
