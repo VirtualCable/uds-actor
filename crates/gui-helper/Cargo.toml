@@ -5,6 +5,8 @@ edition = "2024"
 
 authors = ["Adolfo Gómez <dkmaster@dkmon.com>"]
 license = "BSD-3-Clause"
+# Internal UDS actor component; not for crates.io.
+publish = false
 
 [dependencies]
 # Gui

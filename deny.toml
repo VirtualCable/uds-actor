@@ -1,0 +1,48 @@
+# cargo-deny: license and dependency guardrail (cargo install cargo-deny)
+# Runs in CI: `cargo deny check` — fails on copyleft or dubious deps.
+
+[licenses]
+# Permissive licenses only: the actor binaries are distributed closed.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "bzip2-1.0.6",
+    "MPL-2.0",             # file-level copyleft, fine in practice; drop if unwanted
+    # Fonts embedded in the GUI via epaint_default_fonts: font licenses
+    # allow embedding in applications; their license texts ship in the crate.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+confidence-threshold = 0.8
+
+[advisories]
+# RustSec: vulnerabilities always error since cargo-deny 0.18+; the escape
+# hatch is ignoring specific RUSTSEC ids below.
+yanked = "warn"
+unmaintained = "none"
+unsound = "none"
+ignore = [
+    # { id = "RUSTSEC-YYYY-NNNN", reason = "...", expiry = "YYYY-MM-DD" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "warn"
+allow-git = []
