@@ -367,6 +367,19 @@ pub async fn websocket_loop(
     ws_active.store(false, Ordering::SeqCst);
 }
 
+/// Redact the per-boot secret from a request path for debug logging.
+/// Broker callbacks are `/actor/{secret}/{action}`; replace the secret segment so
+/// the credential never lands in logs/stderr, even in debug builds.
+#[cfg(debug_assertions)]
+fn redact_actor_secret(path: &str) -> String {
+    let mut segments: Vec<&str> = path.split('/').collect();
+    // "/actor/<secret>/action" -> ["", "actor", "<secret>", "action"]
+    if segments.len() >= 3 && segments[1] == "actor" {
+        segments[2] = "<redacted>";
+    }
+    segments.join("/")
+}
+
 /// Main server function
 async fn server(config: &ServerStartInfo) -> Result<()> {
     log::debug!("Initializing server {}", config.port);
@@ -397,7 +410,13 @@ async fn server(config: &ServerStartInfo) -> Result<()> {
     let app = app.layer(
         TraceLayer::new_for_http()
             .on_request(|req: &Request<_>, _span: &tracing::Span| {
-                log::info!("--> {} {}", req.method(), req.uri());
+                // Redact the per-boot secret (second segment of /actor/{secret}/...)
+                // so debug request logging never writes the credential to log/stderr.
+                log::info!(
+                    "--> {} {}",
+                    req.method(),
+                    redact_actor_secret(req.uri().path())
+                );
             })
             .on_response(
                 |res: &Response<_>, latency: std::time::Duration, _span: &tracing::Span| {

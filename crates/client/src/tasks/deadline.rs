@@ -26,6 +26,7 @@ Author: Adolfo Gómez, dkmaster at dkmon dot com
 */
 use crate::platform;
 use shared::log;
+use shared::ws::types::{LogRequest, LogLevel, RpcEnvelope, RpcMessage};
 
 pub async fn task(
     deadline: Option<u64>,
@@ -41,6 +42,8 @@ pub async fn task(
         (deadline, std::time::Duration::from_secs(0)) // If less than 5 mins, just keep it as is
     };
     let stop = platform.stop();
+    let operations = platform.system();
+    let mut reached_deadline = false;
     // If no deadline, just wait until signaled
     if deadline.as_secs() == 0 {
         log::info!("No deadline set, waiting until signaled");
@@ -62,7 +65,7 @@ pub async fn task(
             .ok();
 
         // Wait remaining minutes more or until signaled
-        let _ = stop.wait_timeout(remaining).await;
+        reached_deadline = stop.wait_timeout(remaining).await.is_err();
         log::info!("Session still running after deadline, stopping session");
     } else {
         log::info!("Session signaled or closed, stopping deadline task");
@@ -70,6 +73,28 @@ pub async fn task(
 
     // Notify session manager to stop session
     platform.session_manager().stop().await;
+
+    // If the deadline actually expired (session still alive), enforce the OS
+    // logoff sink exactly like the idle path. Without this the client exits and
+    // reports session-end to the broker while the desktop session survives.
+    if reached_deadline {
+        if let Err(e) = operations.logoff() {
+            log::error!("Deadline-enforcement logoff failed: {e:#}");
+            // Record the failure so main() suppresses the clean session-end claim.
+            crate::LOGOFF_FAILED.store(true, std::sync::atomic::Ordering::SeqCst);
+            let _ = platform
+                .ws_client()
+                .to_ws
+                .send(RpcEnvelope {
+                    id: None,
+                    msg: RpcMessage::LogRequest(LogRequest {
+                        level: LogLevel::Error,
+                        message: format!("Deadline-enforcement logoff failed: {e:#}"),
+                    }),
+                })
+                .await;
+        }
+    }
 
     Ok(Some(format!(
         "deadline of {}s reached",

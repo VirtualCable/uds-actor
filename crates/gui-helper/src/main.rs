@@ -34,7 +34,6 @@ use eframe::egui::{self, Ui, ViewportCommand};
 use gui_kit::{logo, theme, widgets};
 use std::time::Duration;
 
-const SIGNAL_FILE: &str = "uds-actor-gui-close-all";
 const SIGNAL_POLL: Duration = Duration::from_millis(500);
 
 /*
@@ -52,14 +51,14 @@ The main app stays alive, logs the event, and can clean up properly.
 
 Communication is minimal:
 - To show a message, the main app launches this binary with arguments.
-- To request all windows to close, it creates a temp file named `uds-actor-gui-close-all`.
+- To request all windows to close, it creates the per-launch random signal file passed via argv.
 - This binary checks for that file periodically and exits if found.
 */
 #[tokio::main]
 async fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 4 {
-        eprintln!("Usage: gui-helper [message-dialog] <title> <message>");
+    if args.len() != 5 {
+        eprintln!("Usage: gui-helper message-dialog <title> <message> <signal_file>");
         std::process::exit(1);
     }
 
@@ -69,10 +68,10 @@ async fn main() -> eframe::Result {
         std::process::exit(1);
     }
 
-    show_messagebox(args[2].clone(), args[3].clone())
+    show_messagebox(args[2].clone(), args[3].clone(), args[4].clone())
 }
 
-fn show_messagebox(title: String, message: String) -> eframe::Result {
+fn show_messagebox(title: String, message: String, signal_file: String) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title.clone())
@@ -86,7 +85,10 @@ fn show_messagebox(title: String, message: String) -> eframe::Result {
         options,
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
-            Ok(Box::new(MessageApp::new(message)))
+            Ok(Box::new(MessageApp::new(
+                message,
+                std::path::PathBuf::from(signal_file),
+            )))
         }),
     )
 }
@@ -94,13 +96,15 @@ fn show_messagebox(title: String, message: String) -> eframe::Result {
 struct MessageApp {
     message: String,
     show_about: bool,
+    signal_file: std::path::PathBuf,
 }
 
 impl MessageApp {
-    fn new(message: String) -> Self {
+    fn new(message: String, signal_file: std::path::PathBuf) -> Self {
         Self {
             message,
             show_about: false,
+            signal_file,
         }
     }
 
@@ -125,9 +129,8 @@ impl MessageApp {
     }
 
     fn signal_requested_close(&self) -> bool {
-        let signal_file = std::env::temp_dir().join(SIGNAL_FILE);
-        if signal_file.exists() {
-            let _ = std::fs::remove_file(&signal_file);
+        if self.signal_file.exists() {
+            let _ = std::fs::remove_file(&self.signal_file);
             return true;
         }
         false
@@ -153,7 +156,10 @@ mod tests {
     use egui_kittest::{Harness, kittest::Queryable};
 
     fn harness() -> Harness<'static, MessageApp> {
-        let app = MessageApp::new("Test message".to_string());
+        let app = MessageApp::new(
+            "Test message".to_string(),
+            std::env::temp_dir().join("uds-actor-gui-test-signal"),
+        );
         Harness::new_ui_state(|ui, app: &mut MessageApp| app.body(ui), app)
     }
 
@@ -185,6 +191,13 @@ mod tests {
         let title = "Test Title";
         let message = "This is a test message to verify that the message dialog works correctly.\n\
                        It should handle multiple lines and proper word wrapping.";
-        let _ = show_messagebox(title.to_string(), message.to_string());
+        let _ = show_messagebox(
+            title.to_string(),
+            message.to_string(),
+            std::env::temp_dir()
+                .join("uds-actor-gui-test-signal")
+                .to_string_lossy()
+                .to_string(),
+        );
     }
 }

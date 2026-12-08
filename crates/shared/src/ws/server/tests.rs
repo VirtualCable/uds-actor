@@ -239,3 +239,21 @@ async fn test_ws_rejects_broker_directives_from_client() {
         .expect("Server task panicked")
         .expect("Server returned an error");
 }
+
+#[cfg(debug_assertions)]
+#[test]
+fn test_redact_actor_secret() {
+    // Broker callback paths must never expose the per-boot secret in debug logs.
+    assert_eq!(
+        super::redact_actor_secret("/actor/SUPERSECRET32chars/uuid"),
+        "/actor/<redacted>/uuid"
+    );
+    assert_eq!(
+        super::redact_actor_secret("/actor/abc/script"),
+        "/actor/<redacted>/script"
+    );
+    // Non-actor paths are left untouched.
+    assert_eq!(super::redact_actor_secret("/ws"), "/ws");
+    assert_eq!(super::redact_actor_secret("/"), "/");
+    assert_eq!(super::redact_actor_secret("/actor"), "/actor");
+}

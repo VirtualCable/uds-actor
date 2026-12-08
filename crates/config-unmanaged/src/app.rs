@@ -139,8 +139,12 @@ impl ConfigApp {
 
         widgets::row(ui, "Service Token:", |ui, label| {
             let width = ui.available_width();
-            ui.add(TextEdit::singleline(&mut self.fields.service_token).desired_width(width))
-                .labelled_by(label)
+            ui.add(
+                TextEdit::singleline(&mut self.fields.service_token)
+                    .password(true)
+                    .desired_width(width),
+            )
+            .labelled_by(label)
         });
 
         widgets::row(ui, "Net Restriction:", |ui, label| {

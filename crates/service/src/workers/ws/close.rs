@@ -44,20 +44,50 @@ pub async fn worker(server_info: ServerContext, platform: platform::Platform) ->
         let user_info = platform.get_user_info().write().await.take();
         if let Some(user) = user_info {
             let interfaces = platform.system().get_network_info()?;
-            if let Err(err) = broker_api
-                .write()
-                .await
-                .logout(
-                    interfaces.as_slice(),
-                    (user.username.clone() + " (closed)").as_str(),
-                    user.session_type.as_str(),
-                    user.session_id.as_deref().unwrap_or(""),
-                )
-                .await
-            {
-                log::error!("Logout failed for user {}: {:?}", user.username, err);
-            } else {
-                log::debug!("Processed LogoutRequest for user {}", user.username);
+            // Local session state is already cleared (the client is gone). Retry the
+            // broker logout with the taken value so a transient broker outage at
+            // channel-close does not orphan the broker-side session (CWE-459).
+            let reason = format!("{} (closed)", user.username);
+            let mut backoff = std::time::Duration::from_millis(500);
+            let mut last_err = None;
+            for attempt in 0..3u8 {
+                let res = broker_api
+                    .write()
+                    .await
+                    .logout(
+                        interfaces.as_slice(),
+                        reason.as_str(),
+                        user.session_type.as_str(),
+                        user.session_id.as_deref().unwrap_or(""),
+                    )
+                    .await;
+                match res {
+                    Ok(_) => {
+                        log::debug!("Processed LogoutRequest for user {}", user.username);
+                        last_err = None;
+                        break;
+                    }
+                    Err(err) => {
+                        log::warn!(
+                            "Logout on close failed (attempt {}): {:?}",
+                            attempt + 1,
+                            err
+                        );
+                        last_err = Some(err);
+                        if attempt < 2 {
+                            tokio::time::sleep(backoff).await;
+                            backoff =
+                                std::cmp::min(backoff * 2, std::time::Duration::from_secs(8));
+                        }
+                    }
+                }
+            }
+            if let Some(err) = last_err {
+                log::error!(
+                    "Logout failed for user {} after retries: {:?}",
+                    user.username,
+                    err
+                );
             }
         }
     }

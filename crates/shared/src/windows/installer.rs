@@ -15,7 +15,10 @@ pub fn register(name: &str, display_name: &str, description: &str) -> Result<()>
         .to_string_lossy()
         .to_string();
 
-    let bin_path = widestring::U16CString::from_str_truncate(bin_path);
+    // Quote the ImagePath: paths with spaces (e.g. C:\Program Files\...) must be
+    // stored quoted, otherwise SCM resolves the unquoted path element by element
+    // and could execute attacker-planted prefixes as LocalSystem (CWE-428).
+    let bin_path = widestring::U16CString::from_str_truncate(format!("\"{bin_path}\""));
 
     unsafe {
         if let Ok(scm) = OpenSCManagerW(None, None, SC_MANAGER_ALL_ACCESS) {

@@ -8,7 +8,8 @@ if (-not (Test-Path $binPath)) {
     exit 1
 }
 
-& "$env:windir\System32\sc.exe" create "$serviceName" binPath="$binPath" start=auto
+# Store the ImagePath quoted so SCM does not split it on the spaces of the install path.
+& "$env:windir\System32\sc.exe" create "$serviceName" binPath="`"$binPath`"" start=auto
 if ($LASTEXITCODE -eq 0) {
     Write-Host "Service '$serviceName' registered successfully."
 } else {

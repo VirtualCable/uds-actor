@@ -127,6 +127,11 @@ impl UdsBrokerApi {
         let mut builder = ClientBuilder::new()
             .use_rustls_tls() // Use rustls for TLS
             .retry(policy)
+            // The broker is a fixed-endpoint control channel: it never legitimately
+            // redirects. Following redirects would replay the token-bearing request
+            // body to another host/scheme (307/308) or downgrade HTTPS->HTTP, leaking
+            // the actor credential. A redirect must surface as an error, not a hop.
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(timeout.unwrap_or(std::time::Duration::from_secs(2)))
             .connection_verbose(cfg!(debug_assertions))
             .danger_accept_invalid_certs(!cfg.verify_ssl);

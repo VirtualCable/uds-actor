@@ -1,4 +1,6 @@
 use anyhow::Result;
+use rand::RngExt;
+use std::sync::OnceLock;
 use tokio::process::Command;
 
 use shared::log;
@@ -14,7 +16,23 @@ const GUI_HELPER_EXE: &str = if cfg!(windows) {
 } else {
     "gui-helper"
 };
-const SIGNAL_FILE: &str = "uds-actor-gui-close-all";
+// Per-process random signal path. A fixed, predictable name in the shared temp
+// dir let any local process pre-create it and suppress every notification dialog
+// (CWE-377). A random name, passed to each gui-helper via argv, removes that.
+static SIGNAL_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+fn signal_file() -> std::path::PathBuf {
+    SIGNAL_PATH
+        .get_or_init(|| {
+            let suffix: String = rand::rng()
+                .sample_iter(&rand::distr::Alphanumeric)
+                .take(16)
+                .map(char::from)
+                .collect();
+            std::env::temp_dir().join(format!("uds-actor-gui-close-{suffix}"))
+        })
+        .clone()
+}
 
 pub async fn message_dialog(title: &str, message: &str) -> Result<()> {
     let title = title.to_string();
@@ -27,7 +45,7 @@ pub async fn message_dialog(title: &str, message: &str) -> Result<()> {
 
 async fn exec_message_dialog(title: &str, message: &str) -> Result<()> {
     log::debug!("Showing message dialog: {} - {}", title, message);
-    let signal_file = std::env::temp_dir().join(SIGNAL_FILE);
+    let signal_file = signal_file();
     log::debug!("Using signal file: {:?}", signal_file);
     let _ = std::fs::remove_file(&signal_file); // Remove any existing signal file
 
@@ -43,6 +61,7 @@ async fn exec_message_dialog(title: &str, message: &str) -> Result<()> {
         .arg("message-dialog")
         .arg(title)
         .arg(message)
+        .arg(signal_file.as_os_str())
         .status()
         .await?;
 
@@ -60,7 +79,7 @@ async fn exec_message_dialog(title: &str, message: &str) -> Result<()> {
 // named uds-actr-gui-close-all to signal the gui-helper to close all windows
 pub async fn close_all_windows() -> Result<()> {
     log::debug!("Closing all windows");
-    let signal_file = std::env::temp_dir().join(SIGNAL_FILE);
+    let signal_file = signal_file();
     std::fs::File::create(&signal_file)?;
 
     Ok(())
