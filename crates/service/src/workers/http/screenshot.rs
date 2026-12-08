@@ -28,8 +28,12 @@ pub async fn worker(server_info: ServerContext, platform: platform::Platform) ->
             continue;
         };
 
-        // Register the request
-        let (resolver_rx, id) = tracker.register().await;
+        // Register the request (typed: only a ScreenshotResponse may resolve it)
+        let (resolver_rx, id) = tracker
+            .register_typed(&shared::ws::types::RpcMessage::ScreenshotRequest(
+                ScreenshotRequest,
+            ))
+            .await;
 
         // Send screenshot request to wsclient
         let envelope: shared::ws::types::RpcEnvelope<shared::ws::types::RpcMessage> =

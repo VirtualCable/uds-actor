@@ -56,7 +56,9 @@ pub async fn get_screenshot(
     let wsclient_to_workers = state.wsclient_to_workers.clone();
 
     // Register the request
-    let (resolver_rx, id) = tracker.register().await;
+    let (resolver_rx, id) = tracker
+        .register_typed(&RpcMessage::ScreenshotRequest(ScreenshotRequest))
+        .await;
 
     // Build the envelope with the typed request
     let envelope = RpcEnvelope {
@@ -90,7 +92,9 @@ pub async fn get_uuid(
     log::debug!("UUID requested via WebSocket API with id {}", id);
 
     // Register the request
-    let (resolver_rx, id) = tracker.register().await;
+    let (resolver_rx, id) = tracker
+        .register_typed(&RpcMessage::UUidRequest(UUidRequest))
+        .await;
 
     // Build the envelope with the typed request
     let envelope = RpcEnvelope {

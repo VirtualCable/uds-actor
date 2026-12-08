@@ -28,11 +28,47 @@ fn next_id() -> u64 {
     base.wrapping_add(NEXT_ID.fetch_add(1, Ordering::Relaxed))
 }
 
+/// Expected response variant for a pending request (defense in depth).
+/// A /ws peer that learns a correlation id must not resolve a request with a
+/// mismatched response variant (e.g. a UUidResponse answering a ScreenshotRequest
+/// slot). `Error` is always accepted (resolve_err / cleanup timeouts).
+#[derive(Clone, Copy)]
+enum Expect {
+    Login,
+    Screenshot,
+    ScriptExec,
+    UUid,
+}
+
+impl Expect {
+    fn from_request(req: &RpcMessage) -> Option<Self> {
+        match req {
+            RpcMessage::LoginRequest(_) => Some(Self::Login),
+            RpcMessage::ScreenshotRequest(_) => Some(Self::Screenshot),
+            RpcMessage::ScriptExecRequest(_) => Some(Self::ScriptExec),
+            RpcMessage::UUidRequest(_) => Some(Self::UUid),
+            _ => None,
+        }
+    }
+
+    fn matches(self, resp: &RpcMessage) -> bool {
+        matches!(
+            (self, resp),
+            (Self::Login, RpcMessage::LoginResponse(_))
+                | (Self::Screenshot, RpcMessage::ScreenshotResponse(_))
+                | (Self::ScriptExec, RpcMessage::ScriptExecResponse(_))
+                | (Self::UUid, RpcMessage::UUidResponse(_))
+        )
+    }
+}
+
 /// Represents a pending request waiting for a response.
-/// Stores the creation time and the oneshot sender to notify the waiter.
+/// Stores the creation time, the oneshot sender to notify the waiter, and the
+/// optional expected response variant (None = untyped, accepts any response).
 struct Pending {
     created: Instant,
     tx: oneshot::Sender<RpcMessage>,
+    expect: Option<Expect>,
 }
 
 /// Internal state holding all pending requests.
@@ -68,6 +104,23 @@ impl RequestTracker {
     /// Register a new request and return a receiver to await the response.
     /// The caller awaits on the returned oneshot::Receiver<Result<String>>.
     pub async fn register(&self) -> (oneshot::Receiver<RpcMessage>, u64) {
+        self.register_inner(None).await
+    }
+
+    /// Register a request whose response variant is constrained: only the
+    /// matching response (or an Error) may resolve it. Used for broker-facing
+    /// requests so a local /ws peer cannot cross-resolve with a forged variant.
+    pub async fn register_typed(
+        &self,
+        request: &RpcMessage,
+    ) -> (oneshot::Receiver<RpcMessage>, u64) {
+        self.register_inner(Expect::from_request(request)).await
+    }
+
+    async fn register_inner(
+        &self,
+        expect: Option<Expect>,
+    ) -> (oneshot::Receiver<RpcMessage>, u64) {
         let id = next_id();
         let (tx, rx) = oneshot::channel();
         let mut guard = self.inner.lock().await;
@@ -76,6 +129,7 @@ impl RequestTracker {
             Pending {
                 created: Instant::now(),
                 tx,
+                expect,
             },
         );
         (rx, id)
@@ -95,14 +149,29 @@ impl RequestTracker {
     pub async fn resolve_ok(&self, id: RequestId, message: RpcMessage) -> Result<()> {
         log::debug!("Resolving request id {} with success", id);
         let mut guard = self.inner.lock().await;
-        if let Some(p) = guard.pending.remove(&id) {
-            log::debug!("Request id {} found, sending response", id);
-            let _ = p.tx.send(message);
-            Ok(())
-        } else {
+        let Some(p) = guard.pending.get(&id) else {
             // Not found, may be ok if it's an external req
-            Err(anyhow::anyhow!("Request id {} not found", id))
+            return Err(anyhow::anyhow!("Request id {} not found", id));
+        };
+        // Variant type-check: a typed request accepts only its matching response
+        // (Error is always allowed). On mismatch KEEP the entry so the legitimate
+        // responder can still resolve it; reject the forged frame.
+        if let Some(exp) = p.expect {
+            if !matches!(message, RpcMessage::Error(_)) && !exp.matches(&message) {
+                log::warn!(
+                    "Rejecting mismatched response variant for request id {}",
+                    id
+                );
+                return Err(anyhow::anyhow!(
+                    "Response variant mismatch for request id {}",
+                    id
+                ));
+            }
         }
+        let p = guard.pending.remove(&id).expect("entry present (checked above)");
+        log::debug!("Request id {} found, sending response", id);
+        let _ = p.tx.send(message);
+        Ok(())
     }
 
     /// Resolve a request by id with an error.
@@ -217,6 +286,43 @@ mod tests {
         let (_rx, id) = tracker.register().await;
         tracker.deregister(id).await;
         assert!(tracker.resolve_ok(id, ok_msg("late")).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn typed_request_rejects_mismatched_variant_and_keeps_entry() {
+        use crate::ws::types::{ScreenshotResponse, UUidRequest, UUidResponse};
+        let tracker = RequestTracker::new();
+        let (rx, id) = tracker
+            .register_typed(&RpcMessage::UUidRequest(UUidRequest))
+            .await;
+        // A forged wrong-variant response must be rejected AND not consume the entry.
+        let wrong = RpcMessage::ScreenshotResponse(ScreenshotResponse {
+            result: "forged".into(),
+        });
+        assert!(tracker.resolve_ok(id, wrong).await.is_err());
+        // The legitimate matching response still resolves afterwards.
+        tracker
+            .resolve_ok(id, RpcMessage::UUidResponse(UUidResponse("the-uuid".into())))
+            .await
+            .unwrap();
+        match rx.await.unwrap() {
+            RpcMessage::UUidResponse(u) => assert_eq!(u.0, "the-uuid"),
+            other => panic!("expected UUidResponse, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn typed_request_accepts_error_response() {
+        use crate::ws::types::UUidRequest;
+        let tracker = RequestTracker::new();
+        let (rx, id) = tracker
+            .register_typed(&RpcMessage::UUidRequest(UUidRequest))
+            .await;
+        tracker.resolve_err(id, 500, "boom".into()).await.unwrap();
+        match rx.await.unwrap() {
+            RpcMessage::Error(e) => assert_eq!(e.code, 500),
+            other => panic!("expected Error, got {other:?}"),
+        }
     }
 }
 
