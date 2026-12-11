@@ -111,8 +111,6 @@ impl EventLogLayer {
     }
 }
 
-
-
 fn report_type_for(level: tracing::Level) -> u16 {
     match level {
         tracing::Level::ERROR => EVENTLOG_ERROR_TYPE.0,
@@ -122,12 +120,12 @@ fn report_type_for(level: tracing::Level) -> u16 {
 }
 
 fn register_event_source_in_registry() {
-    use windows::Win32::System::Registry::*;
     use widestring::U16CString;
+    use windows::Win32::System::Registry::*;
 
     unsafe {
         let key_path = U16CString::from_str_truncate(
-            r"SYSTEM\CurrentControlSet\Services\EventLog\Application\UDS Actor Service"
+            r"SYSTEM\CurrentControlSet\Services\EventLog\Application\UDS Actor Service",
         );
         let mut hkey = HKEY::default();
         let status = RegCreateKeyExW(
@@ -158,10 +156,8 @@ fn register_event_source_in_registry() {
 
             // Write TypesSupported (REG_DWORD)
             let types_supported: u32 = 7;
-            let types_bytes = std::slice::from_raw_parts(
-                &types_supported as *const u32 as *const u8,
-                4,
-            );
+            let types_bytes =
+                std::slice::from_raw_parts(&types_supported as *const u32 as *const u8, 4);
             let _ = RegSetValueExW(
                 hkey,
                 windows::core::PCWSTR(U16CString::from_str_truncate("TypesSupported").as_ptr()),

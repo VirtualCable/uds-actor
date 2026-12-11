@@ -8,6 +8,13 @@ license = "BSD-3-Clause"
 # Internal UDS actor component; not for crates.io.
 publish = false
 
+[lints.cargo]
+# rfd IS used, but only under #[cfg(not(debug_assertions))] (permission-error
+# dialog in main.rs). The unused_dependencies lint evaluates debug builds and
+# cannot see that usage; cargo has no per-dependency suppression, so the lint
+# is allowed for this crate only. Re-check deps by hand when editing them.
+unused_dependencies = "allow"
+
 [dependencies]
 shared = { path = "../shared" }
 anyhow = { workspace = true }
@@ -23,5 +30,6 @@ tokio = { workspace = true }
 [dev-dependencies]
 egui_kittest.workspace = true
 
-[build-dependencies]
+# Windows-only: embeds exe resources (winres) from build.rs under #[cfg(windows)]
+[target.'cfg(windows)'.build-dependencies]
 builder = { path = "../builder" }

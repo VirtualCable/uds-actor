@@ -76,8 +76,7 @@ pub async fn worker(server_info: ServerContext, platform: platform::Platform) ->
                         last_err = Some(err);
                         if attempt < 2 {
                             tokio::time::sleep(backoff).await;
-                            backoff =
-                                std::cmp::min(backoff * 2, std::time::Duration::from_secs(8));
+                            backoff = std::cmp::min(backoff * 2, std::time::Duration::from_secs(8));
                         }
                     }
                 }

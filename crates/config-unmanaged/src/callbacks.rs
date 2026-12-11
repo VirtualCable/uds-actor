@@ -111,6 +111,9 @@ mod tests {
         );
         assert!(res.is_err(), "free text must not be accepted as net");
         let msg = res.err().unwrap();
-        assert!(msg.contains("not-a-subnet"), "error should quote the value: {msg}");
+        assert!(
+            msg.contains("not-a-subnet"),
+            "error should quote the value: {msg}"
+        );
     }
 }

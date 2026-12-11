@@ -59,12 +59,14 @@ pub async fn worker(server_info: ServerContext, platform: platform::Platform) ->
                 log::warn!(
                     "LogoutRequest names '{}' but the recorded session is '{}'; \
                      logging out the recorded one (possible forced-logout attempt)",
-                    env.msg.username, user.username
+                    env.msg.username,
+                    user.username
                 );
             } else {
                 log::debug!(
                     "LogoutRequest identity mismatch (frame '{}', recorded '{}')",
-                    env.msg.username, user.username
+                    env.msg.username,
+                    user.username
                 );
             }
         }
@@ -156,9 +158,9 @@ mod tests {
         // only triggers the logout of the session this service recorded.
         let dumped = calls.dump();
         assert!(
-            dumped
-                .iter()
-                .any(|c| c.contains("broker_api::logout(") && c.contains("testuser") && c.contains("testsessionid")),
+            dumped.iter().any(|c| c.contains("broker_api::logout(")
+                && c.contains("testuser")
+                && c.contains("testsessionid")),
             "logout must use the recorded identity, got {dumped:?}"
         );
         assert!(

@@ -74,7 +74,10 @@ mod tests {
             iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01"),
             iface("eth9", "10.0.9.2", "aa:bb:cc:dd:ee:09"),
         ];
-        assert!(!diff_is_empty(&known, &swapped), "name swap must be a change");
+        assert!(
+            !diff_is_empty(&known, &swapped),
+            "name swap must be a change"
+        );
         let removed_only = [iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01")];
         assert!(
             !diff_is_empty(&known, &removed_only),
@@ -84,8 +87,14 @@ mod tests {
 
     #[test]
     fn identical_and_reordered_sets_are_no_change() {
-        let a = [iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01"), iface("wlan0", "10.0.1.2", "aa:bb:cc:dd:ee:02")];
-        let b = [iface("wlan0", "10.0.1.2", "aa:bb:cc:dd:ee:02"), iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01")];
+        let a = [
+            iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01"),
+            iface("wlan0", "10.0.1.2", "aa:bb:cc:dd:ee:02"),
+        ];
+        let b = [
+            iface("wlan0", "10.0.1.2", "aa:bb:cc:dd:ee:02"),
+            iface("eth0", "10.0.0.2", "aa:bb:cc:dd:ee:01"),
+        ];
         assert!(diff_is_empty(&a, &b), "reordering is not a change");
     }
 

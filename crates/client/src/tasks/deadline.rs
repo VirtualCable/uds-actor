@@ -26,7 +26,7 @@ Author: Adolfo Gómez, dkmaster at dkmon dot com
 */
 use crate::platform;
 use shared::log;
-use shared::ws::types::{LogRequest, LogLevel, RpcEnvelope, RpcMessage};
+use shared::ws::types::{LogLevel, LogRequest, RpcEnvelope, RpcMessage};
 
 pub async fn task(
     deadline: Option<u64>,
@@ -77,23 +77,21 @@ pub async fn task(
     // If the deadline actually expired (session still alive), enforce the OS
     // logoff sink exactly like the idle path. Without this the client exits and
     // reports session-end to the broker while the desktop session survives.
-    if reached_deadline {
-        if let Err(e) = operations.logoff() {
-            log::error!("Deadline-enforcement logoff failed: {e:#}");
-            // Record the failure so main() suppresses the clean session-end claim.
-            crate::LOGOFF_FAILED.store(true, std::sync::atomic::Ordering::SeqCst);
-            let _ = platform
-                .ws_client()
-                .to_ws
-                .send(RpcEnvelope {
-                    id: None,
-                    msg: RpcMessage::LogRequest(LogRequest {
-                        level: LogLevel::Error,
-                        message: format!("Deadline-enforcement logoff failed: {e:#}"),
-                    }),
-                })
-                .await;
-        }
+    if reached_deadline && let Err(e) = operations.logoff() {
+        log::error!("Deadline-enforcement logoff failed: {e:#}");
+        // Record the failure so main() suppresses the clean session-end claim.
+        crate::LOGOFF_FAILED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = platform
+            .ws_client()
+            .to_ws
+            .send(RpcEnvelope {
+                id: None,
+                msg: RpcMessage::LogRequest(LogRequest {
+                    level: LogLevel::Error,
+                    message: format!("Deadline-enforcement logoff failed: {e:#}"),
+                }),
+            })
+            .await;
     }
 
     Ok(Some(format!(

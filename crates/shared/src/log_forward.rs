@@ -41,8 +41,8 @@ Author: Adolfo Gómez, dkmaster at dkmon dot com
 //! A lock-free `flood_allow` (60 events / 60 s) protects the broker from
 //! log storms. State is a single `AtomicU64` packing count + window start.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use tracing::{Event, Subscriber};
 use tracing_subscriber::{Layer, layer::Context, registry::LookupSpan};
@@ -160,12 +160,11 @@ fn record_suppression(now_unix_secs: u64) {
         let pack = SUPPRESSED_PACK.load(Ordering::Relaxed);
         let win_start = pack >> 32;
 
-        let new_pack =
-            if win_start == 0 || now_unix_secs.saturating_sub(win_start) >= WINDOW_SECS {
-                (now_unix_secs << 32) | 1 // first suppressed event of a window
-            } else {
-                pack + 1
-            };
+        let new_pack = if win_start == 0 || now_unix_secs.saturating_sub(win_start) >= WINDOW_SECS {
+            (now_unix_secs << 32) | 1 // first suppressed event of a window
+        } else {
+            pack + 1
+        };
 
         if SUPPRESSED_PACK
             .compare_exchange(pack, new_pack, Ordering::Relaxed, Ordering::Relaxed)
@@ -243,9 +242,7 @@ impl LogForwardLayer {
     /// this layer's `enabled` + `forward_threshold`. Kept as a free-standing
     /// pure method so it is unit-testable without a live tracing subscriber.
     fn forwards(&self, level: &tracing::Level, target: &str) -> bool {
-        self.enabled
-            && *level <= self.forward_threshold
-            && is_forwardable_target(target)
+        self.enabled && *level <= self.forward_threshold && is_forwardable_target(target)
     }
 }
 
@@ -290,9 +287,9 @@ where
         // the spawned task holds its own reference (no contention with the
         // service's mutating operations on the same RwLock).
         let api_lock = api_lock.clone();
-        if let Ok(Some(_h)) = std::panic::catch_unwind(|| {
-            tokio::runtime::Handle::try_current().ok()
-        }) {
+        if let Ok(Some(_h)) =
+            std::panic::catch_unwind(|| tokio::runtime::Handle::try_current().ok())
+        {
             tokio::spawn(async move {
                 let api = api_lock.read().await;
                 if let Err(e) = api.log(LogLevel::from(level), message.as_str()).await {
@@ -505,61 +502,61 @@ mod tests {
     }
 
     // The flood guard uses a *global* AtomicU64 (intentionally, so it
-// survives across all layers in the same process). That makes it
-// non-hermetic: parallel tests in this file (and other tests calling
-// `flood_allow`) can race on the same pack. We mark the tests
-// `#[ignore]` so they only run when explicitly invoked, single-threaded:
-//
-//     cargo test -p shared flood -- --ignored --test-threads=1
-//
-// The non-ignored test below verifies the core invariant using a
-// single call (so it never interacts with parallel state).
-#[test]
-#[ignore = "requires --test-threads=1"]
-fn flood_guard_first_call_is_allowed_or_rejected_consistently() {
-    // Whatever the global state is, repeated calls with the *same*
-    // timestamp must eventually settle: once we hit a rejected call, the
-    // next one with the same (or smaller) timestamp must also be rejected,
-    // until WINDOW_SECS elapses.
-    let ts = (u64::MAX / 4) ^ 0xFEED_BEEF_CAFE_BABE;
-    // Drain. We bound the loop to MAX_PER_WINDOW + a safety margin so a
-    // broken implementation can't loop forever.
-    let mut allowed = 0;
-    while flood_allow(ts) && allowed < 1000 {
-        allowed += 1;
+    // survives across all layers in the same process). That makes it
+    // non-hermetic: parallel tests in this file (and other tests calling
+    // `flood_allow`) can race on the same pack. We mark the tests
+    // `#[ignore]` so they only run when explicitly invoked, single-threaded:
+    //
+    //     cargo test -p shared flood -- --ignored --test-threads=1
+    //
+    // The non-ignored test below verifies the core invariant using a
+    // single call (so it never interacts with parallel state).
+    #[test]
+    #[ignore = "requires --test-threads=1"]
+    fn flood_guard_first_call_is_allowed_or_rejected_consistently() {
+        // Whatever the global state is, repeated calls with the *same*
+        // timestamp must eventually settle: once we hit a rejected call, the
+        // next one with the same (or smaller) timestamp must also be rejected,
+        // until WINDOW_SECS elapses.
+        let ts = (u64::MAX / 4) ^ 0xFEED_BEEF_CAFE_BABE;
+        // Drain. We bound the loop to MAX_PER_WINDOW + a safety margin so a
+        // broken implementation can't loop forever.
+        let mut allowed = 0;
+        while flood_allow(ts) && allowed < 1000 {
+            allowed += 1;
+        }
+        assert!(
+            allowed >= 1,
+            "flood_allow granted an unexpected number of calls ({allowed}) within the window"
+        );
+        // After saturation, another call must be rejected.
+        assert!(!flood_allow(ts));
     }
-    assert!(
-        allowed >= 1,
-        "flood_allow granted an unexpected number of calls ({allowed}) within the window"
-    );
-    // After saturation, another call must be rejected.
-    assert!(!flood_allow(ts));
-}
 
-#[test]
-#[ignore = "requires --test-threads=1; see comment above"]
-fn flood_guard_resets_after_window_slides() {
-    // Use a far-future timestamp so we definitely start in a fresh window.
-    let t0 = (u64::MAX / 2) ^ 0xDEAD_BEEF_CAFE_BABE;
-    let t1 = t0 + WINDOW_SECS + 1;
+    #[test]
+    #[ignore = "requires --test-threads=1; see comment above"]
+    fn flood_guard_resets_after_window_slides() {
+        // Use a far-future timestamp so we definitely start in a fresh window.
+        let t0 = (u64::MAX / 2) ^ 0xDEAD_BEEF_CAFE_BABE;
+        let t1 = t0 + WINDOW_SECS + 1;
 
-    // Saturate t0.
-    let mut allowed = 0;
-    while allowed <= MAX_PER_WINDOW && flood_allow(t0) {
-        allowed += 1;
+        // Saturate t0.
+        let mut allowed = 0;
+        while allowed <= MAX_PER_WINDOW && flood_allow(t0) {
+            allowed += 1;
+        }
+        assert!((1..=MAX_PER_WINDOW).contains(&allowed));
+        // After saturation, t0 keeps rejecting.
+        assert!(!flood_allow(t0));
+
+        // t1 is past the window: must be allowed again.
+        assert!(flood_allow(t1));
     }
-    assert!((1..=MAX_PER_WINDOW).contains(&allowed));
-    // After saturation, t0 keeps rejecting.
-    assert!(!flood_allow(t0));
-
-    // t1 is past the window: must be allowed again.
-    assert!(flood_allow(t1));
-}
 
     #[tokio::test]
     async fn for_service_with_mock_broker_forwards_warn_event() {
-        use crate::testing::mock::{BrokerApiMock, Calls};
         use crate::broker::api::BrokerApi;
+        use crate::testing::mock::{BrokerApiMock, Calls};
         use std::sync::Arc;
         use tokio::sync::RwLock;
 
@@ -603,8 +600,9 @@ fn flood_guard_resets_after_window_slides() {
 
         let recorded = calls.dump();
         assert!(
-            recorded.iter().any(|c| c.contains("broker_api::log(Warn,")
-                && c.contains("hello broker")),
+            recorded
+                .iter()
+                .any(|c| c.contains("broker_api::log(Warn,") && c.contains("hello broker")),
             "mock should have recorded the log call, got {recorded:?}"
         );
     }

@@ -42,8 +42,8 @@ use windows::{
                 NETLOGON_CONTROL_TC_QUERY, NETLOGON_INFO_1, NETSETUP_ACCT_CREATE,
                 NETSETUP_DOMAIN_JOIN_IF_JOINED, NETSETUP_JOIN_DOMAIN, NETSETUP_JOIN_WITH_NEW_NAME,
                 NetApiBufferFree, NetGetJoinInformation, NetJoinDomain, NetLocalGroupAddMembers,
-                NetLocalGroupGetMembers, NetSetupDomainName, NetSetupUnknownStatus,
-                NetUserSetInfo, USER_INFO_1003,
+                NetLocalGroupGetMembers, NetSetupDomainName, NetSetupUnknownStatus, NetUserSetInfo,
+                USER_INFO_1003,
             },
         },
         Networking::WinSock::AF_INET,
@@ -197,7 +197,7 @@ impl WindowsOperations {
     fn format_net_error(code: u32) -> String {
         unsafe {
             use windows::Win32::System::Diagnostics::Debug::{
-                FormatMessageW, FORMAT_MESSAGE_FROM_SYSTEM, FORMAT_MESSAGE_IGNORE_INSERTS,
+                FORMAT_MESSAGE_FROM_SYSTEM, FORMAT_MESSAGE_IGNORE_INSERTS, FormatMessageW,
             };
             let mut buf = [0u16; 512];
             let len = FormatMessageW(
@@ -269,10 +269,7 @@ impl System for WindowsOperations {
             if ret != 0 {
                 let detail = Self::format_net_error(ret as u32);
                 log::error!("NetGetJoinInformation failed: {}", detail);
-                return Err(anyhow::anyhow!(
-                    "NetGetJoinInformation failed: {}",
-                    detail
-                ));
+                return Err(anyhow::anyhow!("NetGetJoinInformation failed: {}", detail));
             }
 
             // Convert the returned PWSTR to String
@@ -795,10 +792,7 @@ impl System for WindowsOperations {
                     path,
                     detail
                 );
-                return Err(anyhow::anyhow!(
-                    "SetNamedSecurityInfoW failed: {}",
-                    detail
-                ));
+                return Err(anyhow::anyhow!("SetNamedSecurityInfoW failed: {}", detail));
             }
 
             Ok(())

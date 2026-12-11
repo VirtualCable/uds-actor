@@ -140,7 +140,8 @@ pub async fn run(platform: platform::Platform) -> Result<()> {
                                     "Machine is joined to domain '{}'; refusing password \
                                      change for '{}' (password rotation applies to \
                                      workgroup machines only)",
-                                    domain, username
+                                    domain,
+                                    username
                                 );
                                 true
                             }

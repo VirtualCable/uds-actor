@@ -46,8 +46,7 @@ mod tasks;
 // Recorded when logoff enforcement fails (forced or idle), so the session-end
 // claim sent to the broker at shutdown reflects the real termination result
 // instead of silently reporting success for a session that is still alive.
-pub static LOGOFF_FAILED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+pub static LOGOFF_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {

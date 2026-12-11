@@ -127,9 +127,10 @@ async fn test_ws_second_client_rejected() {
     let connector = Connector::Rustls(crate::tls::noverify::client_config());
 
     // First client: claims the single slot.
-    let (_ws1, _resp) = connect_async_tls_with_config(url.clone(), None, true, Some(connector.clone()))
-        .await
-        .expect("first WebSocket handshake failed");
+    let (_ws1, _resp) =
+        connect_async_tls_with_config(url.clone(), None, true, Some(connector.clone()))
+            .await
+            .expect("first WebSocket handshake failed");
 
     // Second client while the first is connected: rejected (409 -> handshake error).
     assert!(
@@ -215,7 +216,8 @@ async fn test_ws_rejects_broker_directives_from_client() {
     // Client-originated message: must reach the workers broadcast
     ws_stream
         .send(Message::Text(
-            r#"{"id":null,"kind":"LogRequest","msg":{"level":50000,"message":"from-client"}}"#.into(),
+            r#"{"id":null,"kind":"LogRequest","msg":{"level":50000,"message":"from-client"}}"#
+                .into(),
         ))
         .await
         .expect("Failed to send LogRequest");

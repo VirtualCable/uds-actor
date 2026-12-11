@@ -149,9 +149,7 @@ impl System for OperationsMock {
         ));
         crate::log::info!("Ensuring domain membership: {:?}", options);
         if self.fail_join_domain.load(Ordering::SeqCst) {
-            return Err(anyhow::anyhow!(
-                "Injected ensure_domain_membership failure"
-            ));
+            return Err(anyhow::anyhow!("Injected ensure_domain_membership failure"));
         }
         Ok(false)
     }

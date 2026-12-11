@@ -179,7 +179,12 @@ fn get_ipv4_addr(ifname: &str) -> Option<String> {
 
     // Extract IPv4 from sa_data (standard is bytes 2..6: first 2 are address-family padding).
     let sa_data = unsafe { ifr.ifr_ifru.ifru_addr.sa_data };
-    let octets = [sa_data[2] as u8, sa_data[3] as u8, sa_data[4] as u8, sa_data[5] as u8];
+    let octets = [
+        sa_data[2] as u8,
+        sa_data[3] as u8,
+        sa_data[4] as u8,
+        sa_data[5] as u8,
+    ];
     let ip = Ipv4Addr::from(octets).to_string();
 
     unsafe { libc::close(sock) };

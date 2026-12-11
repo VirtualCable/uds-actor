@@ -110,7 +110,10 @@ mod tests {
             !rendered.contains("PRIVATE KEY"),
             "private key material leaked through Debug"
         );
-        assert!(!rendered.contains("REDACTED: 0 bytes"), "key must render as redacted with nonzero length");
+        assert!(
+            !rendered.contains("REDACTED: 0 bytes"),
+            "key must render as redacted with nonzero length"
+        );
         // Change the password to a known unique marker and assert it never renders.
         cert_info.password = Some("sup3r-s3cret-marker-xyz".into());
         let rendered = format!("{:?}", cert_info);
@@ -118,6 +121,9 @@ mod tests {
             !rendered.contains("sup3r-s3cret-marker-xyz"),
             "password leaked through Debug"
         );
-        assert!(rendered.contains("[REDACTED]"), "password should render redacted");
+        assert!(
+            rendered.contains("[REDACTED]"),
+            "password should render redacted"
+        );
     }
 }

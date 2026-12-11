@@ -27,12 +27,10 @@ pub async fn worker(platform: platform::Platform) -> Result<()> {
                 .to_ws
                 .send(shared::ws::types::RpcEnvelope {
                     id: None,
-                    msg: shared::ws::types::RpcMessage::LogRequest(
-                        shared::ws::types::LogRequest {
-                            level: shared::ws::types::LogLevel::Error,
-                            message: format!("Forced logoff failed: {e:#}"),
-                        },
-                    ),
+                    msg: shared::ws::types::RpcMessage::LogRequest(shared::ws::types::LogRequest {
+                        level: shared::ws::types::LogLevel::Error,
+                        message: format!("Forced logoff failed: {e:#}"),
+                    }),
                 })
                 .await;
         }

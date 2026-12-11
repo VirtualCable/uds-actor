@@ -80,13 +80,13 @@ where
                         // payload clone when this receiver actually wants the
                         // message (every other subscriber used to clone the
                         // whole envelope just to discard it).
-                        if T::accepts(&env.msg) {
-                            if let Ok(inner) = T::try_from(env.msg.clone()) {
-                                return Some(RpcEnvelope {
-                                    id: env.id,
-                                    msg: inner,
-                                });
-                            }
+                        if T::accepts(&env.msg)
+                            && let Ok(inner) = T::try_from(env.msg.clone())
+                        {
+                            return Some(RpcEnvelope {
+                                id: env.id,
+                                msg: inner,
+                            });
                         }
                     }
                     Err(broadcast::error::RecvError::Lagged(count)) => {

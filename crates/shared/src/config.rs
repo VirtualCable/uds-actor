@@ -135,10 +135,7 @@ impl std::fmt::Debug for ActorConfiguration {
                 "master_token",
                 &self.master_token.as_deref().map(token_preview),
             )
-            .field(
-                "own_token",
-                &self.own_token.as_deref().map(token_preview),
-            )
+            .field("own_token", &self.own_token.as_deref().map(token_preview))
             .field("restrict_net", &self.restrict_net)
             .field("pre_command", &self.pre_command)
             .field("runonce_command", &self.runonce_command)
@@ -336,9 +333,18 @@ mod tests {
         });
 
         let rendered = format!("{:?}", cfg);
-        assert!(!rendered.contains("master123"), "master_token leaked through Debug");
-        assert!(!rendered.contains("own456"), "own_token leaked through Debug");
-        assert!(!rendered.contains("data-secret-value"), "data leaked through Debug");
+        assert!(
+            !rendered.contains("master123"),
+            "master_token leaked through Debug"
+        );
+        assert!(
+            !rendered.contains("own456"),
+            "own_token leaked through Debug"
+        );
+        assert!(
+            !rendered.contains("data-secret-value"),
+            "data leaked through Debug"
+        );
         assert!(
             !rendered.contains("join-password-value"),
             "os.custom password leaked through Debug"
@@ -347,9 +353,18 @@ mod tests {
             !rendered.contains("new-password-value"),
             "os.custom new_password leaked through Debug"
         );
-        assert!(rendered.contains("test-pc"), "non-secret fields should render");
-        assert!(rendered.contains("join-account"), "non-secret custom keys should render");
-        assert!(rendered.contains("[REDACTED]"), "redaction markers should be present");
+        assert!(
+            rendered.contains("test-pc"),
+            "non-secret fields should render"
+        );
+        assert!(
+            rendered.contains("join-account"),
+            "non-secret custom keys should render"
+        );
+        assert!(
+            rendered.contains("[REDACTED]"),
+            "redaction markers should be present"
+        );
     }
 
     #[test]
@@ -370,7 +385,6 @@ mod tests {
         assert!(p.chars().count() < utf8.chars().count() + 8);
         assert!(p.contains('…'));
     }
-
 
     fn compare_configs(a: &ActorConfiguration, b: &ActorConfiguration) -> bool {
         // Compare a.config to b.config (Option<ActorDataConfiguration>)

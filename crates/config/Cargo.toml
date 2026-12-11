@@ -23,5 +23,6 @@ tokio = { workspace = true }
 [dev-dependencies]
 egui_kittest.workspace = true
 
-[build-dependencies]
+# Windows-only: embeds exe resources (winres) from build.rs under #[cfg(windows)]
+[target.'cfg(windows)'.build-dependencies]
 builder = { path = "../builder" }

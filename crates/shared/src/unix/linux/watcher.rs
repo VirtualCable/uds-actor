@@ -126,7 +126,9 @@ mod tests {
         start_session_watch_task(monitor_stop).await.unwrap();
 
         // Wait for a while to see if any signals are received
-        stop.wait_timeout(std::time::Duration::from_secs(30)).await.unwrap();
+        stop.wait_timeout(std::time::Duration::from_secs(30))
+            .await
+            .unwrap();
     }
 
     #[test]

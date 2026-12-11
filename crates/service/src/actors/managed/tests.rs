@@ -146,7 +146,8 @@ async fn test_managed_rename_password_refused_when_domain_joined() -> Result<()>
 
 #[tokio::test]
 #[serial_test::serial(server)]
-async fn test_managed_rename_without_new_password_skips_password_change() -> Result<()> {    let mut test_setup = TestSetup::new(run).await;
+async fn test_managed_rename_without_new_password_skips_password_change() -> Result<()> {
+    let mut test_setup = TestSetup::new(run).await;
     test_setup.broker_api.write().await.init_response =
         shared::broker::api::types::InitializationResponse {
             master_token: Some("mastertoken".into()),
@@ -272,7 +273,12 @@ async fn test_managed_join_domain_failure_reports_to_broker() -> Result<()> {
     log::info!("Calls: {:?}", test_setup.calls.dump());
     // Note: a failed OS action should hit broker /log and abort before reboot
     // or ready(), otherwise it just restarts with an empty "Registros" panel.
-    assert!(test_setup.calls.count_calls("operations::ensure_domain_membership") == 1);
+    assert!(
+        test_setup
+            .calls
+            .count_calls("operations::ensure_domain_membership")
+            == 1
+    );
     assert!(test_setup.calls.count_calls("broker_api::log") == 1);
     test_setup.calls.assert_not_called("operations::reboot");
     test_setup.calls.assert_not_called("broker_api::ready");

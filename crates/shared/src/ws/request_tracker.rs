@@ -117,10 +117,7 @@ impl RequestTracker {
         self.register_inner(Expect::from_request(request)).await
     }
 
-    async fn register_inner(
-        &self,
-        expect: Option<Expect>,
-    ) -> (oneshot::Receiver<RpcMessage>, u64) {
+    async fn register_inner(&self, expect: Option<Expect>) -> (oneshot::Receiver<RpcMessage>, u64) {
         let id = next_id();
         let (tx, rx) = oneshot::channel();
         let mut guard = self.inner.lock().await;
@@ -156,19 +153,23 @@ impl RequestTracker {
         // Variant type-check: a typed request accepts only its matching response
         // (Error is always allowed). On mismatch KEEP the entry so the legitimate
         // responder can still resolve it; reject the forged frame.
-        if let Some(exp) = p.expect {
-            if !matches!(message, RpcMessage::Error(_)) && !exp.matches(&message) {
-                log::warn!(
-                    "Rejecting mismatched response variant for request id {}",
-                    id
-                );
-                return Err(anyhow::anyhow!(
-                    "Response variant mismatch for request id {}",
-                    id
-                ));
-            }
+        if let Some(exp) = p.expect
+            && !matches!(message, RpcMessage::Error(_))
+            && !exp.matches(&message)
+        {
+            log::warn!(
+                "Rejecting mismatched response variant for request id {}",
+                id
+            );
+            return Err(anyhow::anyhow!(
+                "Response variant mismatch for request id {}",
+                id
+            ));
         }
-        let p = guard.pending.remove(&id).expect("entry present (checked above)");
+        let p = guard
+            .pending
+            .remove(&id)
+            .expect("entry present (checked above)");
         log::debug!("Request id {} found, sending response", id);
         let _ = p.tx.send(message);
         Ok(())
@@ -209,6 +210,22 @@ impl Default for RequestTracker {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Background task that periodically calls cleanup, so timed-out requests do
+/// not accumulate in the pending map for the process lifetime. It exits when
+/// the server's stop signal fires, keeping the task lifecycle tied to the WS
+/// server that owns the tracker.
+pub fn spawn_cleanup_task(tracker: RequestTracker, stop: crate::sync::OnceSignal) {
+    tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                _ = stop.wait() => break,
+                _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
+            }
+            tracker.cleanup().await;
+        }
+    });
 }
 
 #[cfg(test)]
@@ -302,7 +319,10 @@ mod tests {
         assert!(tracker.resolve_ok(id, wrong).await.is_err());
         // The legitimate matching response still resolves afterwards.
         tracker
-            .resolve_ok(id, RpcMessage::UUidResponse(UUidResponse("the-uuid".into())))
+            .resolve_ok(
+                id,
+                RpcMessage::UUidResponse(UUidResponse("the-uuid".into())),
+            )
             .await
             .unwrap();
         match rx.await.unwrap() {
@@ -324,20 +344,4 @@ mod tests {
             other => panic!("expected Error, got {other:?}"),
         }
     }
-}
-
-/// Background task that periodically calls cleanup, so timed-out requests do
-/// not accumulate in the pending map for the process lifetime. It exits when
-/// the server's stop signal fires, keeping the task lifecycle tied to the WS
-/// server that owns the tracker.
-pub fn spawn_cleanup_task(tracker: RequestTracker, stop: crate::sync::OnceSignal) {
-    tokio::spawn(async move {
-        loop {
-            tokio::select! {
-                _ = stop.wait() => break,
-                _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
-            }
-            tracker.cleanup().await;
-        }
-    });
 }

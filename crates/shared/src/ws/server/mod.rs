@@ -283,14 +283,12 @@ pub async fn websocket_loop(
 
                 // Peer frame budget: refill 2/s up to the 32-frame burst.
                 let now = std::time::Instant::now();
-                peer_tokens = (peer_tokens
-                    + now.duration_since(last_refill).as_secs_f32() * 2.0)
-                    .min(32.0);
+                peer_tokens =
+                    (peer_tokens + now.duration_since(last_refill).as_secs_f32() * 2.0).min(32.0);
                 last_refill = now;
                 if peer_tokens < 1.0 {
                     log_peer_warning(
-                        "WebSocket peer exceeded its frame budget; dropping connection"
-                            .to_string(),
+                        "WebSocket peer exceeded its frame budget; dropping connection".to_string(),
                     );
                     break;
                 }

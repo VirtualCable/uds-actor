@@ -107,7 +107,9 @@ impl crate::system::System for LinuxSystem {
         // the field split (LF/CR/NUL in values, colon in the user field).
         if user.is_empty()
             || user.chars().any(|c| matches!(c, ':' | '\n' | '\r' | '\0'))
-            || new_password.chars().any(|c| matches!(c, '\n' | '\r' | '\0'))
+            || new_password
+                .chars()
+                .any(|c| matches!(c, '\n' | '\r' | '\0'))
         {
             return Err(anyhow::anyhow!("invalid characters in user or password"));
         }

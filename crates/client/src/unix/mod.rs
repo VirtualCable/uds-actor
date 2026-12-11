@@ -23,9 +23,7 @@ impl UnixSessionManager {
         {
             let stop = stop.clone();
             tokio::spawn(async move {
-                if let Err(e) =
-                    shared::unix::linux::watcher::start_session_watch_task(stop).await
-                {
+                if let Err(e) = shared::unix::linux::watcher::start_session_watch_task(stop).await {
                     log::warn!("Could not start logind session watcher: {}", e);
                 }
             });

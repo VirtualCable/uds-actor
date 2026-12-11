@@ -26,6 +26,8 @@
 /*!
 Author: Adolfo Gómez, dkmaster at dkmon dot com
 */
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::{
     backtrace::Backtrace,
     fs::{self, OpenOptions},
@@ -34,8 +36,6 @@ use std::{
     path::PathBuf,
     sync::OnceLock,
 };
-#[cfg(unix)]
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use tracing_subscriber::{
     EnvFilter, Layer, Registry, fmt, layer::SubscriberExt, reload, util::SubscriberInitExt,
 };
@@ -168,45 +168,42 @@ impl<'a> fmt::MakeWriter<'a> for RotatingWriter {
             let _ = fs::set_permissions(&self.path, std::fs::Permissions::from_mode(0o600));
         }
         file.unwrap_or_else(|e| {
-                let temp_path = std::env::temp_dir().join("udsactor-fallback.log");
-                if let Some(parent) = temp_path.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
+            let temp_path = std::env::temp_dir().join("udsactor-fallback.log");
+            if let Some(parent) = temp_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            eprintln!(
+                "udsactor: could not open '{}': {} (falling back to '{}')",
+                self.path.display(),
+                e,
+                temp_path.display()
+            );
+            // Fallback lives in a shared world-writable temp dir: refuse to follow
+            // attacker-planted paths (symlinks / non-regular files). If the safe
+            // creation is refused, fall back to an unpredictable per-process name
+            // created exclusively (never follows an existing path).
+            let try_open = |p: &std::path::Path| -> std::io::Result<std::fs::File> {
+                let mut o = OpenOptions::new();
+                o.write(true).create_new(true);
+                #[cfg(unix)]
+                o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+                o.open(p)
+            };
+            try_open(&temp_path).unwrap_or_else(|_| {
                 eprintln!(
-                    "udsactor: could not open '{}': {} (falling back to '{}')",
-                    self.path.display(),
-                    e,
+                    "udsactor: refusing existing path '{}' (not created exclusively)",
                     temp_path.display()
                 );
-                // Fallback lives in a shared world-writable temp dir: refuse to follow
-                // attacker-planted paths (symlinks / non-regular files). If the safe
-                // creation is refused, fall back to an unpredictable per-process name
-                // created exclusively (never follows an existing path).
-                let try_open = |p: &std::path::Path| -> std::io::Result<std::fs::File> {
-                    let mut o = OpenOptions::new();
-                    o.write(true).create_new(true);
-                    #[cfg(unix)]
-                    o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-                    o.open(p)
-                };
-                try_open(&temp_path).unwrap_or_else(|_| {
-                    eprintln!(
-                        "udsactor: refusing existing path '{}' (not created exclusively)",
-                        temp_path.display()
-                    );
-                    let unique = temp_path.with_extension(format!(
-                        "{}.log",
-                        std::process::id()
-                    ));
-                    try_open(&unique).unwrap_or_else(|e| {
-                        panic!(
-                            "udsactor: failed to open any fallback log ({}): {}",
-                            unique.display(),
-                            e
-                        )
-                    })
+                let unique = temp_path.with_extension(format!("{}.log", std::process::id()));
+                try_open(&unique).unwrap_or_else(|e| {
+                    panic!(
+                        "udsactor: failed to open any fallback log ({}): {}",
+                        unique.display(),
+                        e
+                    )
                 })
             })
+        })
     }
 }
 
@@ -248,7 +245,10 @@ pub fn setup_panic_hook() {
                     return OpenOptions::new().append(true).open(p).ok();
                 }
                 let mut o = OpenOptions::new();
-                o.write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW);
+                o.write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .custom_flags(libc::O_NOFOLLOW);
                 o.open(p).ok()
             }
             #[cfg(not(unix))]
@@ -435,43 +435,43 @@ pub fn setup_logging(level: &str, log_type: LogType) {
                 .map(|v| !matches!(v.to_lowercase().as_str(), "true" | "1" | "yes" | "on"))
                 .unwrap_or(true);
 
-let stderr_level = if !stderr_enabled {
-    // Effectively disable: filter out everything.
-    "off"
-} else if cfg!(debug_assertions) {
-    "debug"
-} else {
-    // On release, match the file log level for consistency.
-    level.as_str()
-};
+        let stderr_level = if !stderr_enabled {
+            // Effectively disable: filter out everything.
+            "off"
+        } else if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            // On release, match the file log level for consistency.
+            level.as_str()
+        };
 
-// Stderr layer: always added, controlled by EnvFilter so the type stays
-// uniform across the conditional branch above.
-let main_layer = main_layer.and_then(
-    fmt::layer()
-        .with_timer(LocalTimer)
-        .with_writer(std::io::stderr)
-        .with_ansi(true)
-        .with_target(true)
-        .with_level(true)
-        .with_thread_ids(true)
-        .with_file(cfg!(debug_assertions))
-        .with_line_number(cfg!(debug_assertions))
-        .with_filter(EnvFilter::new(stderr_level)),
-);
+        // Stderr layer: always added, controlled by EnvFilter so the type stays
+        // uniform across the conditional branch above.
+        let main_layer = main_layer.and_then(
+            fmt::layer()
+                .with_timer(LocalTimer)
+                .with_writer(std::io::stderr)
+                .with_ansi(true)
+                .with_target(true)
+                .with_level(true)
+                .with_thread_ids(true)
+                .with_file(cfg!(debug_assertions))
+                .with_line_number(cfg!(debug_assertions))
+                .with_filter(EnvFilter::new(stderr_level)),
+        );
 
-// Optional forwarder: only `LogType::Service` actually forwards
-// (see `LogForwardLayer::for_type`); for everything else this returns
-// a layer whose `enabled()` is false, which is a no-op.
-let main_layer = main_layer.and_then(LogForwardLayer::for_type(&log_type));
+        // Optional forwarder: only `LogType::Service` actually forwards
+        // (see `LogForwardLayer::for_type`); for everything else this returns
+        // a layer whose `enabled()` is false, which is a no-op.
+        let main_layer = main_layer.and_then(LogForwardLayer::for_type(&log_type));
 
-#[cfg(target_os = "windows")]
-let main_layer = main_layer.and_then(EventLogLayer::for_type(&log_type));
+        #[cfg(target_os = "windows")]
+        let main_layer = main_layer.and_then(EventLogLayer::for_type(&log_type));
 
-tracing_subscriber::registry()
-    .with(main_layer)
-    .try_init()
-    .ok();
+        tracing_subscriber::registry()
+            .with(main_layer)
+            .try_init()
+            .ok();
 
         // Setup panic hook, not if testing
         if log_type != LogType::Tests {
@@ -507,7 +507,11 @@ struct LocalTimer;
 impl tracing_subscriber::fmt::time::FormatTime for LocalTimer {
     fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
         let now = chrono::Local::now();
-        write!(w, "{}", now.to_rfc3339_opts(chrono::SecondsFormat::Micros, false))
+        write!(
+            w,
+            "{}",
+            now.to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
+        )
     }
 }
 

@@ -74,7 +74,10 @@ fn test_os_action_payload_rename_ad_with_empty_ou_parses() {
 
     // The empty string should reach us verbatim; the NULL coercion is the
     // responsibility of the windows code, not of the config layer.
-    assert_eq!(custom.get("domain").and_then(|v| v.as_str()), Some("vc.local"));
+    assert_eq!(
+        custom.get("domain").and_then(|v| v.as_str()),
+        Some("vc.local")
+    );
     assert_eq!(custom.get("ou").and_then(|v| v.as_str()), Some(""));
     assert_eq!(
         custom.get("account").and_then(|v| v.as_str()),
@@ -106,12 +109,20 @@ fn test_join_options_empty_ou_should_be_treated_as_none() {
     // the Win32 syscall) is that the precondition that drives the NULL
     // coercion holds: the trimmed value must be empty.
     assert!(
-        options.ou.as_deref().map(str::trim).unwrap_or("").is_empty(),
+        options
+            .ou
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty(),
         "An empty OU should be coerced to NULL when calling NetJoinDomain"
     );
 
     // And the symmetric case: a real OU must NOT be coerced.
-    let options_with_ou = JoinDomainOptions { ou: Some("OU=Machines,DC=vc,DC=local".into()), ..options };
+    let options_with_ou = JoinDomainOptions {
+        ou: Some("OU=Machines,DC=vc,DC=local".into()),
+        ..options
+    };
     assert!(
         !options_with_ou
             .ou

@@ -228,15 +228,10 @@ pub(super) fn ensure_domain_membership(options: &crate::system::JoinDomainOption
                 "Not joined to any realm, performing full join to '{}'",
                 options.domain
             );
-            join_domain(options)
-                .map_err(|e| {
-                    log::error!(
-                        "Full realm join to '{}' failed: {}",
-                        options.domain,
-                        e
-                    );
-                    e
-                })?;
+            join_domain(options).map_err(|e| {
+                log::error!("Full realm join to '{}' failed: {}", options.domain, e);
+                e
+            })?;
             return Ok(true);
         }
         Some(current) => {

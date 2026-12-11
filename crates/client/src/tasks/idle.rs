@@ -26,7 +26,7 @@ Author: Adolfo Gómez, dkmaster at dkmon dot com
 */
 use crate::platform;
 use shared::log;
-use shared::ws::types::{LogRequest, LogLevel, RpcEnvelope, RpcMessage};
+use shared::ws::types::{LogLevel, LogRequest, RpcEnvelope, RpcMessage};
 
 pub async fn task(
     max_idle: Option<u64>,
