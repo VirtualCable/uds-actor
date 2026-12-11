@@ -142,6 +142,14 @@ async fn async_main(platform: platform::Platform) -> Result<()> {
 
     if let Err(e) = err {
         log::error!("Service main async logic exited with error: {}", e);
+        // Request a restart so the service manager retries: on Windows the SCM
+        // failure actions fire on the non-zero exit code (see installer flag),
+        // on systemd/launchd the non-zero process exit triggers Restart=on-failure.
+        // Without this, a broker outage at startup would leave the actor dead
+        // until the next boot or a manual start.
+        platform
+            .get_restart_flag()
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     } else {
         log::info!("Service main async logic exited");
     }

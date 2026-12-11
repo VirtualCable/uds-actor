@@ -83,7 +83,13 @@ impl ServiceContext {
                     _ => 0,
                 },
                 dwWin32ExitCode: self.exit_code,
-                dwServiceSpecificExitCode: 0,
+                // SCM convention: when dwWin32ExitCode is ERROR_SERVICE_SPECIFIC_ERROR,
+                // the real exit code must go in dwServiceSpecificExitCode.
+                dwServiceSpecificExitCode: if self.exit_code == ERROR_SERVICE_SPECIFIC_ERROR.0 {
+                    1
+                } else {
+                    0
+                },
                 dwCheckPoint: checkpoint,
                 dwWaitHint: wait_hint_ms,
             };

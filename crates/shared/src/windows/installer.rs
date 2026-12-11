@@ -68,6 +68,19 @@ pub fn register(name: &str, display_name: &str, description: &str) -> Result<()>
                     Some(&mut sfa as *mut _ as *mut _),
                 )?;
 
+                // Also run failure actions when the service reports SERVICE_STOPPED
+                // with a non-zero dwWin32ExitCode (controlled error exit), not only
+                // when the process crashes. Without this flag the SCM treats such
+                // stops as clean and never restarts (equivalent to `sc failureflag <name> 1`).
+                let mut flag = SERVICE_FAILURE_ACTIONS_FLAG {
+                    fFailureActionsOnNonCrashFailures: true.into(),
+                };
+                ChangeServiceConfig2W(
+                    service,
+                    SERVICE_CONFIG_FAILURE_ACTIONS_FLAG,
+                    Some(&mut flag as *mut _ as *mut _),
+                )?;
+
                 CloseServiceHandle(service)?;
                 CloseServiceHandle(scm)?;
                 Ok(())
