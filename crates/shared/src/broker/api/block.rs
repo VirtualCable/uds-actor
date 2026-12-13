@@ -34,7 +34,8 @@ pub fn register(
     let rt = create_runtime()?;
     let mut api = UdsBrokerApi::new(cfg, false, Some(std::time::Duration::from_millis(2000)));
     api.set_retry_params(0, std::time::Duration::from_millis(0));
-    api.set_header("X-Auth-Token", token);
+    let (header, value) = super::auth_token_header(token);
+    api.set_header(header, &value);
 
     let res = rt.block_on(async { api.register(req).await });
     res.map_err(|e| anyhow!(format!("{:?}", e)))

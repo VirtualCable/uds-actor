@@ -25,6 +25,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*!
 Author: Adolfo Gómez, dkmaster at dkmon dot com
+Author: Janier Rodríguez, jrodriguez at virtualcable dot es
 */
 use rand::prelude::*;
 use reqwest::{Client, ClientBuilder, retry};
@@ -41,6 +42,19 @@ use anyhow::Result;
 use async_trait::async_trait;
 
 use crate::tls::CertificateInfo;
+
+/// Header carrying a broker API token: scheme-prefixed tokens go as Bearer,
+/// unprefixed ones come from a 4.x broker and keep the legacy header.
+pub fn auth_token_header(token: &str) -> (&'static str, String) {
+    if consts::SCHEMED_TOKEN_PREFIXES
+        .iter()
+        .any(|prefix| token.starts_with(prefix))
+    {
+        (consts::AUTHORIZATION_HEADER, format!("Bearer {token}"))
+    } else {
+        (consts::LEGACY_AUTH_TOKEN_HEADER, token.to_string())
+    }
+}
 
 /// Trait that contains the public API methods of BrokerApi (everything except `new`)
 #[async_trait]

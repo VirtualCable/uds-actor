@@ -23,6 +23,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*!
 Author: Adolfo Gómez, dkmaster at dkmon dot com
+Author: Janier Rodríguez, jrodriguez at virtualcable dot es
 */
 use super::*;
 
@@ -459,4 +460,73 @@ async fn test_test_unmanaged() {
         .await;
     let response = api.test().await;
     assert!(response.is_ok(), "Test unmanaged failed: {:?}", response);
+}
+
+fn register_through_block(token: &str, expected_header: (&str, &str), absent_header: &str) {
+    let mut server = Server::new();
+    let config = ActorConfiguration {
+        broker_url: server.url() + "/",
+        ..Default::default()
+    };
+    let reply = types::ApiResponse::<String> {
+        result: "master".to_string(),
+        error: None,
+    };
+    let _m = server
+        .mock("POST", rest_actor_path("register").as_str())
+        .match_header(expected_header.0, expected_header.1)
+        .match_header(absent_header, Matcher::Missing)
+        .with_body(serde_json::to_string(&reply).unwrap())
+        .create();
+    let reg_req = types::RegisterRequest {
+        version: crate::consts::VERSION,
+        build: crate::consts::BUILD,
+        username: "testuser",
+        hostname: "testhost",
+        ip: "10.0.0.1",
+        mac: "00:11:22:33:44:55",
+        commands: types::RegisterCommands {
+            pre_command: None,
+            runonce_command: None,
+            post_command: None,
+        },
+        log_level: types::LogLevel::Info.into(),
+        os: "linux",
+    };
+
+    let result = block::register(config, &reg_req, token);
+
+    assert_eq!(result.unwrap(), "master");
+}
+
+#[test]
+fn register_sends_a_session_token_as_bearer() {
+    register_through_block(
+        "ses-abc",
+        ("authorization", "Bearer ses-abc"),
+        "x-auth-token",
+    );
+}
+
+#[test]
+fn register_keeps_the_legacy_header_for_unprefixed_tokens() {
+    register_through_block("abc", ("x-auth-token", "abc"), "authorization");
+}
+
+#[test]
+fn every_scheme_prefixed_token_goes_as_bearer() {
+    for token in ["ses-a", "uat-a", "sk-a"] {
+        assert_eq!(
+            auth_token_header(token),
+            ("Authorization", format!("Bearer {token}"))
+        );
+    }
+}
+
+#[test]
+fn a_prefix_elsewhere_in_the_token_does_not_count() {
+    assert_eq!(
+        auth_token_header("abcses-"),
+        ("X-Auth-Token", "abcses-".to_string())
+    );
 }
