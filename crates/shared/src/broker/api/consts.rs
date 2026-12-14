@@ -35,3 +35,8 @@ pub const UDS_ACTOR_AGENT: &str = concat!(
     "/",
     env!("CARGO_PKG_BUILD") // concat needs literals
 );
+
+pub const AUTHORIZATION_HEADER: &str = "Authorization";
+// Deprecated by the broker; still the only header a 4.x broker understands
+pub const LEGACY_AUTH_TOKEN_HEADER: &str = "X-Auth-Token";
+pub const SCHEMED_TOKEN_PREFIXES: [&str; 3] = ["ses-", "uat-", "sk-"];
