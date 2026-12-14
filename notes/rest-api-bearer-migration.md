@@ -9,7 +9,7 @@ and are reached via `UdsBrokerApi`.  The full list of paths is:
 - `GET  auth/auths` — list authenticators
 - `POST auth/login` — obtain a session token
 - `POST register`    — register the actor (uses the session token from
-  `/auth/login` as a credential via `X-Auth-Token`)
+  `/auth/login` as a credential in a header, see below)
 - `POST initialize`  — initialize the actor (anonymous, token in body)
 - `POST ready`       — actor is ready (anonymous, token in body)
 - `POST unmanaged`   — same as `ready` for unmanaged actors
@@ -23,11 +23,11 @@ the v6 release.
 
 ## Current authentication model (v4/v5)
 
-- `auth/login` returns a session token.  In v4/v5, the response is a bare
-  session key (no scheme tag).
-- `register` is the **only** call that authenticates with a header.  The
-  actor sets `X-Auth-Token: <session_key>` and the server accepts the
-  bare token.
+- `auth/login` returns a session token.  A v4 broker returns a bare
+  session key; a v5 broker returns it tagged (`ses-…`).
+- `register` is the **only** call that authenticates with a header.  A
+  tagged token (`ses-`, `uat-`, `sk-`) goes as `Authorization: Bearer
+  <token>`; a bare one (v4 broker) keeps `X-Auth-Token: <session_key>`.
 - All other `actor_v3` endpoints are anonymous on the server side; the
   actor identifies itself via a `token` field embedded in the JSON
   body of the request (the server-issued master/own token).
@@ -55,12 +55,9 @@ The legacy `X-Auth-Token` header will continue to work during v5/v6
 When we move the legacy REST endpoints listed at the top of this note
 to the new model, the following touch points need to be revisited:
 
-1. **`crates/shared/src/broker/api/block.rs`** — `register()` is the
-   only call that sets `X-Auth-Token` today.  Migrate it to
-   `Authorization: Bearer ses-<session_key>`.  Strip the `ses-`
-   prefix the server returns from `/auth/login` if the same value is
-   later reused on another endpoint that expects the bare session key
-   (there is no such reuse today, so this is forward-looking only).
+1. **`crates/shared/src/broker/api/block.rs`** — done in v5.0:
+   `register()` picks the header with `auth_token_header()`
+   (`broker/api/mod.rs`) from the token's tag, as described above.
 
 2. **`crates/shared/src/broker/api/mod.rs`** — `api_login()`
    currently returns the raw `response.token`.  Keep it that way for
@@ -74,27 +71,18 @@ to the new model, the following touch points need to be revisited:
    server-issued master/own token, which is *not* prefixed and does
    not need to be.
 
-## Why we are not migrating now
+## Status
 
-- `actor_v3` (the **only** endpoint family using this code path) is
-  frozen until v6 at the earliest.
-- The legacy `X-Auth-Token` path on the server side is fully backward
-  compatible: it accepts tokens with or without the `ses-` prefix.
-- The actor will keep working as-is without any code change against
-  v5.0 server.
-
-So this is a **future migration note**, not a TODO that needs to be
-acted on before v5.0 ships.
+`register` was migrated in v5.0, as part of the authentication
+hardening.  `X-Auth-Token` is still sent to v4 brokers, whose tokens
+carry no tag.
 
 ## How to verify nothing has regressed in v5.0
 
 1. Build and install v5.0 server.
 2. Run the actor against it: install, authenticate, register, and
    perform at least one UDS-side login + logout.
-3. Observe that the actor uses `X-Auth-Token` on `register` and that
-   `register` succeeds even though the token it sends is `ses-…`-prefixed
-   (the server strips the prefix before lookup).
-
-If step 3 succeeds, v5.0 server is fully compatible with the actor as
-shipped in this repo and the migration described above can be deferred
-to the v6 cycle.
+3. Observe that the actor sends `Authorization: Bearer ses-…` on
+   `register` and that `register` succeeds.
+4. Against a v4 broker, observe that `register` still sends the bare
+   token as `X-Auth-Token` and succeeds.
